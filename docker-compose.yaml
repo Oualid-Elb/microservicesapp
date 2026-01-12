@@ -2,6 +2,66 @@ version: "2.4"
 
 services:
 
+  zookeeper:
+    image: bitnami/zookeeper:3.9
+    container_name: zookeeper
+    environment:
+      - ALLOW_ANONYMOUS_LOGIN=yes
+    networks:
+      - biblio-network
+
+  kafka:
+    image: bitnami/kafka:3.7
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    environment:
+      - KAFKA_CFG_ZOOKEEPER_CONNECT=zookeeper:2181
+      - ALLOW_PLAINTEXT_LISTENER=yes
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+    networks:
+      - biblio-network
+
+  db_user:
+    image: mysql:8.0
+    container_name: db_user
+    environment:
+      - MYSQL_DATABASE=db_user
+      - MYSQL_USER=user
+      - MYSQL_PASSWORD=user
+      - MYSQL_ROOT_PASSWORD=root
+    ports:
+      - "3307:3306"
+    networks:
+      - biblio-network
+
+  db_book:
+    image: mysql:8.0
+    container_name: db_book
+    environment:
+      - MYSQL_DATABASE=db_book
+      - MYSQL_USER=book
+      - MYSQL_PASSWORD=book
+      - MYSQL_ROOT_PASSWORD=root
+    ports:
+      - "3308:3306"
+    networks:
+      - biblio-network
+
+  db_emprunter:
+    image: mysql:8.0
+    container_name: db_emprunter
+    environment:
+      - MYSQL_DATABASE=db_emprunter
+      - MYSQL_USER=emprunter
+      - MYSQL_PASSWORD=emprunter
+      - MYSQL_ROOT_PASSWORD=root
+    ports:
+      - "3309:3306"
+    networks:
+      - biblio-network
+
   eureka-server:
     build: ./eurika
     container_name: eureka-service
@@ -18,10 +78,9 @@ services:
     ports:
       - "9999:9999"
     depends_on:
-      - eureka-server  
+      - eureka-server
     environment:
       - SPRING_APPLICATION_NAME=gateway-service
-  
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-service:8761/eureka
     networks:
       - biblio-network
@@ -30,8 +89,8 @@ services:
     build: ./user
     container_name: user-service
     depends_on:
-      eureka-server
-        condition: service_healthy
+      - eureka-server
+      - db_user
     environment:
       - SPRING_APPLICATION_NAME=user-service
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-service:8761/eureka
@@ -43,6 +102,7 @@ services:
     container_name: book-service
     depends_on:
       - eureka-server
+      - db_book
     environment:
       - SPRING_APPLICATION_NAME=book-service
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-service:8761/eureka
@@ -56,8 +116,22 @@ services:
       - eureka-server
       - user-service
       - book-service
+      - db_emprunter
+      - kafka
     environment:
       - SPRING_APPLICATION_NAME=emprunt-service
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-service:8761/eureka
+    networks:
+      - biblio-network
+
+  notification-service:
+    build: ./notification
+    container_name: notification-service
+    depends_on:
+      - kafka
+      - eureka-server
+    environment:
+      - SPRING_APPLICATION_NAME=notification-service
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-service:8761/eureka
     networks:
       - biblio-network
